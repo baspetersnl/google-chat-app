@@ -37,9 +37,19 @@ final class NotificationBridge: NSObject, WKScriptMessageHandler {
     }
 
     func requestAuthorization() {
-        center.requestAuthorization(options: [.alert, .sound, .badge]) { _, error in
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             if let error {
                 NSLog("Notification authorization failed: \(error.localizedDescription)")
+            }
+
+            // A request can be accepted while macOS still shows nothing (alerts off, style "None"),
+            // so the settings are logged to tell those cases apart.
+            UNUserNotificationCenter.current().getNotificationSettings { settings in
+                NSLog(
+                    "Notification settings: granted=\(granted) status=\(settings.authorizationStatus.rawValue) "
+                        + "alert=\(settings.alertSetting.rawValue) style=\(settings.alertStyle.rawValue) "
+                        + "center=\(settings.notificationCenterSetting.rawValue) sound=\(settings.soundSetting.rawValue)"
+                )
             }
         }
     }

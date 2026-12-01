@@ -94,6 +94,21 @@ conversation, empty when not found), `kind`, `group` and `target` (the conversat
 - Not yet verified: whether Chat calls `getNotifications()`/`close()` when a message is read, and whether
   the URL of an open direct message also has the form `/app/chat/<id>`. Check the log lines above.
 
+## Diagnosing missing notifications
+
+At launch the app logs `Notification settings: granted=... status=... alert=... style=...` (raw values of
+`UNNotificationSettings`: `2` means authorized or enabled; for `style`, `0` is none, `1` banners and `2`
+alerts). Then follow one message through the log:
+
+| Situation | Cause |
+| --- | --- |
+| No `Notification <id>` line | Chat did not create a notification, or the shim no longer catches it |
+| `Showing notification failed` | macOS refused the request (for example permission revoked) |
+| `Notification <id>` line, no error, only visible in Notification Center | A Focus (Do Not Disturb, "Reduce Interruptions") suppresses banners and sound; not an app problem |
+
+Observed on 2026-12-01: notifications "stopped working" while settings were all `2` and the notifications
+were listed in Notification Center. Do Not Disturb had been switched on.
+
 ## Known limitations
 
 - Reading one conversation on another device does not remove its notifications while other
