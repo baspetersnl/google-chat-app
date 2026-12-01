@@ -26,6 +26,7 @@ final class ChatWindowController: NSWindowController, NSWindowDelegate {
     private let downloads = DownloadManager()
     private let unread = UnreadTracker()
     private var popups: [PopupCatcher] = []
+    private var attachment: AttachmentOverlay?
     private let notifications: NotificationBridge
     private var titleObservation: NSKeyValueObservation?
     private var urlObservation: NSKeyValueObservation?
@@ -74,7 +75,12 @@ final class ChatWindowController: NSWindowController, NSWindowDelegate {
         window.minSize = NSSize(width: 480, height: 400)
         window.isReleasedWhenClosed = false
         window.collectionBehavior.insert(.fullScreenPrimary)
-        window.contentView = webView
+        // A container, so an attachment can be shown as a layer over the web view.
+        let container = NSView()
+        webView.frame = container.bounds
+        webView.autoresizingMask = [.width, .height]
+        container.addSubview(webView)
+        window.contentView = container
 
         if !window.setFrameUsingName(Self.frameName) {
             window.center()
@@ -158,7 +164,13 @@ final class ChatWindowController: NSWindowController, NSWindowDelegate {
     }
 
     /// Closing only hides the window, so messages and notifications keep coming in.
+    /// With an attachment open, Cmd+W closes that first.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if let attachment {
+            attachment.close()
+            return false
+        }
+
         sender.orderOut(nil)
         return false
     }
@@ -226,6 +238,12 @@ extension ChatWindowController: WKNavigationDelegate {
 
         let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? false
 
+        if isMainFrame, navigationAction.navigationType == .linkActivated, LinkPolicy.isAttachment(url) {
+            openAttachment(url)
+            decisionHandler(.cancel)
+            return
+        }
+
         if isMainFrame, navigationAction.navigationType == .linkActivated, LinkPolicy.isWeb(url), !LinkPolicy.isInternal(url) {
             NSLog("Opened externally: \(url.absoluteString)")
             NSWorkspace.shared.open(url)
@@ -264,7 +282,8 @@ extension ChatWindowController: WKNavigationDelegate {
 // MARK: - UI
 
 extension ChatWindowController: WKUIDelegate {
-    /// `target="_blank"` and `window.open`: Chat and sign-in stay in the app, everything else opens in the default browser.
+    /// `target="_blank"` and `window.open`: attachments open in a layer over the chat, Chat and sign-in stay in the app,
+    /// everything else opens in the default browser.
     func webView(
         _ webView: WKWebView,
         createWebViewWith configuration: WKWebViewConfiguration,
@@ -287,12 +306,37 @@ extension ChatWindowController: WKUIDelegate {
     }
 
     private func openPopupURL(_ url: URL) {
-        if LinkPolicy.isInternal(url) {
+        if LinkPolicy.isAttachment(url) {
+            openAttachment(url)
+        } else if LinkPolicy.isInternal(url) {
             webView.load(URLRequest(url: url))
         } else {
             NSLog("Opened externally: \(url.absoluteString)")
             NSWorkspace.shared.open(url)
         }
+    }
+
+    private func openAttachment(_ url: URL) {
+        guard let container = window?.contentView else {
+            return
+        }
+
+        attachment?.close()
+        let overlay = AttachmentOverlay(
+            url: url,
+            frame: container.bounds,
+            downloads: downloads,
+            onClose: { [weak self] overlay in
+                guard let self, self.attachment === overlay else {
+                    return
+                }
+
+                self.attachment = nil
+                self.window?.makeFirstResponder(self.webView)
+            }
+        )
+        attachment = overlay
+        container.addSubview(overlay)
     }
 
     func webView(

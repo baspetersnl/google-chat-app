@@ -5,6 +5,9 @@ Status: implemented in 1.0.0, verified working on 2026-10-30.
 ## Behaviour
 
 - Google Chat and the Google sign-in flow stay inside the app.
+- Opened attachments (images, PDFs, videos) appear in a layer over the chat, in the same window. The
+  close button, Escape, Cmd+W or a click next to the attachment closes it; the chat stays loaded
+  underneath. Files WebKit cannot show (zip, docx) are downloaded instead and the layer closes again.
 - Links to anything else (Drive, Docs, Meet, websites) open in the default browser.
 - `mailto:`, `tel:`, `facetime:`, `zoommtg:` and `msteams:` links open in their system handler.
 - Attachments can be uploaded through the standard file dialog (multiple files and folders when the page
@@ -31,6 +34,25 @@ Applied as follows:
   browser;
 - `window.open()` without a URL gets an invisible `PopupCatcher` web view; its first real URL is routed
   the same way.
+
+## Attachments (`LinkPolicy.isAttachment`)
+
+A URL is an attachment when it is:
+
+- `chat.google.com` or `mail.google.com` with `/api/get_attachment_url` in the path;
+- on `*.googleusercontent.com` or `*.usercontent.google.com`, where the attachment URL redirects to.
+
+Observed on 2026-11-11: clicking an image in a conversation makes Chat itself open a new window with
+`https://chat.google.com/api/get_attachment_url?url_type=DOWNLOAD_URL&attachment_token=...&content_type=image/png&auto=true`.
+Chat has no in-page viewer to fall back on: with a Firefox user agent (as in the Electron app) it opens
+the same URL. Before this rule, the app loaded that URL in the main web view, replacing the chat.
+
+Main-frame link clicks, `target="_blank"` and `window.open` (also through `PopupCatcher`) to such a URL open
+an `AttachmentOverlay` over the main web view. The overlay has its own web view on the default data store,
+so it shares the sign-in cookies. Inside it, redirects are allowed and clicked links open in the browser.
+Every overlay logs `Opening attachment: <url>`; a file that cannot be shown logs
+`Attachment cannot be shown, downloading`. The `googleusercontent.com` hosts are not observed yet; if an
+attachment opens in the browser, look up its URL in the `Opened externally` log line and extend the rule.
 
 ## Sign-in
 

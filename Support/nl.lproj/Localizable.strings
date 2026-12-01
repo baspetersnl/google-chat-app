@@ -29,3 +29,5 @@
 /* Buttons */
 "OK" = "OK";
 "Cancel" = "Annuleer";
+"Close" = "Sluit";
+"Download" = "Download";

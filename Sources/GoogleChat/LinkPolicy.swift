@@ -47,6 +47,21 @@ enum LinkPolicy {
             || (isGoogleDomain(host) && url.path.hasPrefix("/accounts/SetSID"))
     }
 
+    /// A file sent in Chat: `chat.google.com/u/0/api/get_attachment_url?...` (also under
+    /// `mail.google.com/chat`), or the file itself on `*.googleusercontent.com` or
+    /// `*.usercontent.google.com`.
+    static func isAttachment(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else {
+            return false
+        }
+
+        if host == "chat.google.com" || host == "mail.google.com" {
+            return url.path.contains("/api/get_attachment_url")
+        }
+
+        return host.hasSuffix(".googleusercontent.com") || host.hasSuffix(".usercontent.google.com")
+    }
+
     /// google.com, google.nl, google.co.uk and their subdomains.
     private static func isGoogleDomain(_ host: String) -> Bool {
         host.split(separator: ".").contains("google")
